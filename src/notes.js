@@ -1,0 +1,4 @@
+// The files in data/ call these functions. They only collect the notes. chapter() says which region the next notes belong to.
+const NOTES = {}, MUSCLES = {}, BLOCKS = {}, JOURNEYS = [], CASES = [], PLACES = {}, ORGANS = {}, SPACES = {}, QUIZ = {}, CHAPTERS = {}; let CH = '';
+const chapter = (key, course) => { CH = key; CHAPTERS[key] = course; QUIZ[key] ||= [] }, note = (name, o) => { NOTES[name] = { ...NOTES[name], ...o, ch: NOTES[name]?.ch || CH } }, muscles = o => { for (const k in o) MUSCLES[k] = Object.assign(o[k], { ch: CH }) }, block = (name, o) => { BLOCKS[name] = o };
+const journey = (title, layer, steps) => JOURNEYS.push({ title, layer, steps, ch: CH }), ask = (q, a, wrong) => CASES.push({ q, a, wrong, ch: CH }), places = o => { for (const k in o) PLACES[k] = { is: o[k][0], sick: o[k][1], only: o[k][2] } }, organ = (name, o) => { ORGANS[name] = o; note(name, o) }, quizParts = a => { QUIZ[CH] = a };

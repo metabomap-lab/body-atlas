@@ -1,0 +1,6 @@
+// Puts the full website in one file. Run: node tools/4-single-file.js
+const fs = require('fs'), path = require('path'), root = path.join(__dirname, '..'), read = f => fs.readFileSync(path.join(root, f), 'utf8'), b64 = f => fs.readFileSync(path.join(root, f)).toString('base64');
+const js = s => '<script>' + s.replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '<\\!--') + '</script>'; let h = read('index.html').replace(/<link rel="(apple-touch-icon|manifest)".*\n/g, '').replace('href="assets/icon-192.png"', () => `href="data:image/png;base64,${b64('assets/icon-192.png')}"`);
+h = h.replace('<link rel="stylesheet" href="style.css">', () => '<style>' + read('style.css').replace(/url\((assets\/[^)]+)\)/g, (_, f) => `url(data:font/woff2;base64,${b64(f)})`) + '</style>');
+h = h.replace('<script src="vendor/three.min.js">', () => js(`window.PACK={parts:${read('data/parts.json')},near:${read('data/near.json')},spots:${read('data/spots.json')},body:"${b64('data/body.bin.gz')}"};`) + '\n<script src="vendor/three.min.js">').replace(/<script src="([^"]+)"><\/script>/g, (_, f) => js(read(f)));
+fs.writeFileSync(path.join(root, 'dist/body-atlas.html'), h); console.log('dist/body-atlas.html', (h.length / 1e6).toFixed(1) + ' MB');

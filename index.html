@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Body atlas</title>
+<meta name="description" content="A 3D atlas of the whole body for medical students: vessels, nerves, lymph, muscles, bones, joints that move, organs, fascia and cross-sections.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="assets/icon-192.png">
+<link rel="apple-touch-icon" href="assets/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1c3670">
+<meta property="og:title" content="Body atlas">
+<meta property="og:description" content="Turn a 3D body. Tap a part to see its route, supply, relations and clinical link.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="body" tabindex="0" role="img" aria-label="3D body. Arrow keys turn it, plus and minus zoom. Use Search to open a part as text."></canvas>
+<canvas id="lines" aria-hidden="true"></canvas>
+<div id="labels"></div>
+<p id="wait" role="status"><b>Body atlas</b><span id="wait-t">Building the body</span><i><u id="wait-b"></u></i></p>
+<header id="top" class="card"><h1>Body atlas</h1><input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="Search" aria-label="Search a vessel, nerve, bone, muscle, organ or clinical sign"><button id="info" data-sheet="about" aria-label="About and keyboard keys"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.3v.2"/></svg></button></header>
+<div id="found" class="card" hidden></div>
+<div id="left">
+  <nav id="dock" class="card" aria-label="Tools">
+    <button data-sheet="regions"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4.4" r="2.8"/><path d="M5 10h14M12 9v6M12 15l-4 7M12 15l4 7"/></svg>Regions</button>
+    <button data-sheet="layers"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5zM3 12.5l9 5 9-5M3 17l9 5 9-5"/></svg>Layers</button>
+    <button data-sheet="trips"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20c0-7 16-5 16-12a4 4 0 0 0-8 0"/><circle cx="4" cy="20" r="1.6"/><path d="M9 6l3 3 3-3"/></svg>Journeys</button>
+    <button data-sheet="quiz"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8.5a4 4 0 1 1 5.8 3.6c-1.2.7-1.8 1.4-1.8 3"/><circle cx="12" cy="19.5" r=".9"/></svg>Quiz</button>
+    <button data-sheet="organs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20C3 13.5 4 5.5 8.5 5.5c2 0 3.5 1.800 3.5 3.5 0-1.700 1.5-3.5 3.5-3.5C20 5.5 21 13.5 12 20z"/></svg>Organs</button>
+    <button data-sheet="spaces"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.500" stroke-dasharray="4.200 3"/><circle cx="12" cy="12" r="1.800"/></svg>Spaces</button>
+  </nav>
+  <section id="sheet" class="card" hidden aria-label="Tool"></section>
+  <section id="play" class="card" hidden aria-label="Journey or quiz"></section>
+</div>
+<div id="turn"><canvas id="way" class="card" role="img" aria-label="View from the front"></canvas><button id="t-flip" class="card">See back</button><button id="t-in" class="card" aria-label="Zoom in">+</button><button id="t-out" class="card" aria-label="Zoom out">−</button></div>
+<div id="now" class="card" hidden role="status"></div>
+<aside id="panel" class="card" hidden aria-label="Details"></aside>
+<noscript><p style="position:relative;padding:20px">This atlas needs JavaScript. Please switch it on.</p></noscript>
+<script src="vendor/three.min.js"></script>
+<script src="src/notes.js"></script>
+<script src="data/organs.js"></script>
+<script src="data/places.js"></script>
+<script src="data/regions/upper-limb.js"></script>
+<script src="data/regions/lower-limb.js"></script>
+<script src="data/regions/head-neck.js"></script>
+<script src="data/regions/trunk.js"></script>
+<script src="data/regions/muscles.js"></script>
+<script src="data/spaces.js"></script>
+<script src="data/joints.js"></script>
+<script src="data/moves.js"></script>
+<script src="data/sections.js"></script>
+<script src="data/fascia.js"></script>
+<script src="data/places2.js"></script>
+<script src="data/bones.js"></script>
+<script src="data/small.js"></script>
+<script src="data/looks.js"></script>
+<script src="src/body.js"></script>
+<script src="src/ui.js"></script>
+</body>
+</html>
