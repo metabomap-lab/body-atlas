@@ -51,7 +51,7 @@ FIX = {'Ascending aorta': 'Left ventricle', 'Aortic arch': 'Ascending aorta', 'T
  'Superior sagittal sinus': 'Transverse sinus.r', 'Straight sinus': 'Transverse sinus.l', 'Inferior sagittal sinus': 'Straight sinus', 'Occipital sinus': 'Transverse sinus.l', 'Superficial dorsal veins of penis': 'External pudendal veins.r',
  'Inferior ophthalmic vein.l': 'Cavernous sinus.l', 'Inferior ophthalmic vein.r': 'Cavernous sinus.r', 'Superior ophthalmic vein.l': 'Cavernous sinus.l', 'Superior ophthalmic vein.r': 'Cavernous sinus.r',
  'Left superior pulmonary vein': 'Left atrium', 'Left inferior pulmonary vein': 'Left atrium', 'Right superior pulmonary vein': 'Left atrium', 'Right inferior pulmonary vein': 'Left atrium'}
-RENAME = {'Superior anorectal artery': 'Superior rectal artery', 'Middle cerebral artery M1-segment': 'Middle cerebral artery', 'Subclavian nerve': 'Nerve to subclavius', 'Inferior subscapular nerve': 'Lower subscapular nerve', 'Superior subscapular nerve': 'Upper subscapular nerve', 'Dorsal scapular nerve': 'Dorsal scapular nerve'}
+RENAME = {'Insular branches of middle cerebral artery M2-segment': 'Insular branches of middle cerebral artery', 'Insular branches of middle cerebral artery M2': 'Insular branches of middle cerebral artery', 'Middle cerebral artery M3 segment': 'Middle cerebral artery, M3 part', 'Middle cerebral artery M3-segment': 'Middle cerebral artery, M3 part', 'Inferior vein of left ventricle //Posterior': 'Posterior vein of left ventricle', 'Superior anorectal artery': 'Superior rectal artery', 'Middle cerebral artery M1-segment': 'Middle cerebral artery', 'Subclavian nerve': 'Nerve to subclavius', 'Inferior subscapular nerve': 'Lower subscapular nerve', 'Superior subscapular nerve': 'Upper subscapular nerve', 'Dorsal scapular nerve': 'Dorsal scapular nerve'}
 SKIP = re.compile(r'\?|Intrarenal|papillary|Cross Section|leaflet|striate branches')
 for r in R:
     n = r['name']
@@ -168,14 +168,42 @@ def hug(v, t, bv, bt, lift=.0007):
     keep = np.zeros(len(st), bool); d, i = cKDTree(X).query(c, k=12); r = X[i] - c[:, None]; h = np.einsum('ijk,ik->ij', r, sn); side = np.sqrt(np.maximum(0, d ** 2 - h ** 2)); ok = (np.einsum('ijk,ik->ij', XN[i], sn) * sgn > .25) & (side < .0014) & (np.abs(h) < .008); keep = ok.any(1)
     if sa[keep].sum() < .45 * pa.sum(): return v, t
     st = st[keep]; f, _, _ = faces(sv, st); n = np.zeros_like(sv); [np.add.at(n, st[:, q], f) for q in range(3)]; n = n / (np.linalg.norm(n, axis=1)[:, None] + 1e-15); use = np.unique(st); num = np.zeros(len(sv), int); num[use] = np.arange(len(use)); return (sv + n * lift)[use], num[st]
+# The open model calls some ends by the wrong name. Here is the usual textbook rule: which bones are the origin of these muscles (all other ends are insertions).
+ORIGIN = {m: re.compile(x) for m, x in {'Serratus anterior': 'rib', 'Pectoralis minor': 'rib', 'Scalenus anterior': 'Vertebra', 'Scalenus medius': 'Vertebra|Atlas|Axis', 'Scalenus posterior': 'Vertebra', 'Rectus capitis posterior major': 'Axis', 'Rectus capitis posterior minor': 'Atlas', 'Rectus capitis muscles': 'Atlas',
+    'Obliquus capitis superior': 'Atlas', 'Obliquus capitis inferior': 'Axis', 'Longus capitis': 'Vertebra', 'Procerus': 'Nasal', 'Nasalis': 'Maxilla', 'Thyrohyoid': 'Thyroid', 'Subclavius': 'rib', 'Adductor pollicis': 'Capitate|metacarpal', 'Pectoralis major': 'rib|sternum|Clavicle', 'Rectus abdominis': 'Hip', 'External abdominal oblique': 'rib',
+    'Internal abdominal oblique': 'Hip', 'Latissimus dorsi': 'Hip|rib|Scapula|Vertebra', 'Trapezius': 'Occipital|Vertebra', 'Digastric': 'Temporal', 'Adductor hallucis': 'Cuboid|metatarsal', 'Biceps femoris': 'Hip|Femur'}.items()}
+NO_END = {('Frontalis', 'Frontal bone'), ('Procerus', 'Frontal bone'), ('Extensor carpi ulnaris', 'Triquetrum bone'), ('Extensor hallucis longus', 'Proximal phalanx of first finger of foot')}   # these muscles are not fixed to these bones
+def end_of(b, kind, bone):
+    if (b, bone) in NO_END: return None
+    if b == 'Lateral pterygoid' and re.match('Maxilla|Palatine', bone): b = 'Medial pterygoid'
+    return b, (('o' if ORIGIN[b].search(bone) else 'e') if b in ORIGIN else kind)
 for r in R:
     k = re.search(r'^(.*)\.(o|e)\d*([lr]?)$', r['name'])
     if k and r.get('tris', 0) > 3:
+        sd = k[3]; av, at_ = G[f"v{r['i']}"], G[f"t{r['i']}"]
+        if sd:   # a patch must be on the side of its name: cut away the other side, or mirror it when all of it is there
+            own = av[at_][:, :, 0].mean(1) * (1 if sd == 'l' else -1) > -.0015
+            if own.mean() < .1: print('patch on the other side', r['name']); av = av * np.array([-1, 1, 1]); at_ = at_[:, ::-1]
+            elif not own.all(): print('patch on two sides', r['name'], round(own.mean(), 2)); at_ = at_[own]
         b = clean(k[1]); b = MUS.get(b) or ALSO.get(b)
         q = bys.get(r['parent']); bn = r['parent'] if q and q.get('tris') else None
-        if b and bn: JOIN.append([b, k[2], bn, G[f"v{r['i']}"].mean(0)])
-        v, t = hug(G[f"v{r['i']}"], G[f"t{r['i']}"], G[f"v{q['i']}"], G[f"t{q['i']}"]) if b and bn else (G[f"v{r['i']}"], G[f"t{r['i']}"])
-        if b: put(b + (' origin' if k[2] == 'o' else ' insertion') + ('@' + clean(bn) if bn else '') + ('.' + k[3] if k[3] else ''), 'attach', v, t)
+        o = re.sub(r'\.[lr]$', '.' + sd, bn) if bn and sd else None   # some left patches name the right bone
+        if o and o != bn and bys.get(o, {}).get('tris'): print('other side', bn, o, b); bn, q = o, bys[o]
+        kind = k[2]
+        if b and bn:
+            z = end_of(b, kind, clean(bn))
+            if not z: continue
+            if z != (b, kind): print('end corrected', b, kind, clean(bn), z)
+            b, kind = z
+        if b and bn: JOIN.append([b, kind, bn, av[np.unique(at_)].mean(0)])
+        v, t = hug(av, at_, G[f"v{q['i']}"], G[f"t{q['i']}"]) if b and bn else (av, at_)
+        def patch(at, v, t):
+            u, j = np.unique(t, return_inverse=True); put(b + (' origin' if kind == 'o' else ' insertion') + ('@' + at if at else '') + ('.' + sd if sd else ''), 'attach', v[u], j.reshape(-1, 3))
+        if b and bn:   # the pieces that are not on this bone (on a membrane or the next rib) show with the muscle, but not with the bone
+            bv, bt = weld(G[f"v{q['i']}"], G[f"t{q['i']}"]); far = cKDTree(finer(bv, bt, .003)[0]).query(v[t].mean(1))[0] > .0045
+            if (~far).sum() >= 4: patch(clean(bn), v, t[~far])
+            if far.sum() >= 4: patch('not on ' + clean(bn), v, t[far])
+        elif b: patch('', v, t)
 def spots(R, G, to):
     by = {r['name']: r for r in R}
     for r in R:
@@ -340,6 +368,25 @@ def hollow(v, n):
 meta, geo = [], {}
 A2 = lambda v, t: np.linalg.norm(np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]), axis=1).sum() / 2
 V6 = lambda v, t: abs(np.einsum('ij,ij->i', v[t[:, 0]], np.cross(v[t[:, 1]], v[t[:, 2]])).sum() / 6)
+def finer(v, t):      # some models are made of few, large triangles. This makes them round (Loop subdivision).
+    import trimesh
+    try:
+        w, q = trimesh.remesh.subdivide_loop(v, t, 1); m = np.vstack([v, (v[t] + v[np.roll(t, -1, 1)]).reshape(-1, 3) / 2]); near, at = cKDTree(m).query(np.nan_to_num(w, nan=9)); e = np.median(np.linalg.norm(v[t[:, 0]] - v[t[:, 1]], axis=1))
+        bad = near > .6 * e; w[bad] = m[at[bad]]; return w, q      # a point that jumps away goes back to the old surface
+    except Exception:
+        v, t = trimesh.remesh.subdivide(v, t); v, t = np.array(v), np.array(t); E = np.sort(np.vstack([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]), 1); E, c = np.unique(E, axis=0, return_counts=True); fixed = np.unique(E[c == 1])
+        for _ in range(2):      # each point moves half way to the middle of its neighbours. The open edge stays.
+            a = np.zeros_like(v); n = np.zeros(len(v)); [(np.add.at(a, E[:, k], v[E[:, 1 - k]]), np.add.at(n, E[:, k], 1)) for k in (0, 1)]; w = np.where(n[:, None] > 0, (v + a / np.maximum(n, 1)[:, None]) / 2, v); w[fixed] = v[fixed]; v = w
+        return v, t
+def rough(v, t):      # the mean angle between two triangles that touch
+    a = np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]); a /= np.linalg.norm(a, axis=1)[:, None] + 1e-20; E = np.sort(np.vstack([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]), 1); f = np.tile(np.arange(len(t)), 3); o = np.lexsort((E[:, 1], E[:, 0])); E, f = E[o], f[o]; k = (E[1:] == E[:-1]).all(1); L = np.linalg.norm(v[E[1:][k][:, 0]] - v[E[1:][k][:, 1]], axis=1); return float((np.degrees(np.arccos(np.clip((a[f[1:][k]] * a[f[:-1][k]]).sum(1), -1, 1))) * L).sum() / max(L.sum(), 1e-12))
+for n, p in S.items():
+    if p['layer'] not in ('bone', 'organ', 'joint') or p.get('f') is not None or len(p['t']) > 2400 or n in twin: continue
+    v0, t0 = p['v'], p['t']; u, inv = np.unique(np.round(np.asarray(v0, float), 6), axis=0, return_inverse=True); q = inv.reshape(-1)[t0]; q = q[(q[:, 0] != q[:, 1]) & (q[:, 1] != q[:, 2]) & (q[:, 0] != q[:, 2])]
+    w, q = np.unique(q, return_inverse=True); q = q.reshape(-1, 3); u = u[w]
+    for _ in range(2 if len(q) < 700 else 1):
+        if len(q) and rough(u, q) > 9: u, q = finer(u, q)
+    if len(q) > len(t0): p['v'], p['t'] = np.asarray(u, float), np.asarray(q, int); p.pop('f', None); p.pop('m', None); print('finer', n, len(t0), len(q), end='; ')
 order = ['artery', 'vein', 'nerve', 'lymph', 'bone', 'organ', 'muscle', 'joint', 'fascia', 'bursa', 'skin', 'attach']; names = sorted(S, key=lambda n: (order.index(S[n]['layer']), n)); idx = {n: i for i, n in enumerate(names)}
 for n in names:
     p = S[n]; v, t = p['v'], p['t']; b = clean(n); b = RENAME.get(b, b); s = side(n); f = p.get('f'); i = idx[n]

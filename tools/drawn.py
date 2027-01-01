@@ -32,6 +32,24 @@ def draw(S, tube, line, z, fibres, key):
             if f is None: f = e
             else: u = np.clip(.5 + .5 * (e - f) / join, 0, 1); f = e * (1 - u) + f * u - join * u * (1 - u)
         V, F, _, _ = marching_cubes(f, 0); S[name] = dict(layer=layer, v=(V * h + lo) * q, t=F, parent=parent, own=1); return S[name]
+    def curve(P, n):       # a smooth line with n points at equal steps
+        from scipy.interpolate import CubicSpline
+        P = A(P, float); k = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]; c = CubicSpline(k, P); q = c(np.linspace(0, k[-1], 400)); k = np.r_[0, np.cumsum(np.linalg.norm(np.diff(q, axis=0), axis=1))]; return np.stack([np.interp(np.linspace(0, k[-1], n), k, q[:, i]) for i in range(3)], 1)
+    def rings(name, R):    # closes a list of rings (n, k, 3) to one surface
+        n, k, _ = R.shape; V = np.vstack([R.reshape(-1, 3), R[0].mean(0), R[-1].mean(0)]); F = [f for i in range(n - 1) for j in range(k) for a, b, c, d in [(i * k + j, i * k + (j + 1) % k, (i + 1) * k + j, (i + 1) * k + (j + 1) % k)] for f in ([a, b, c], [b, d, c])]
+        for j in range(k): F += [[n * k, (j + 1) % k, j], [n * k + 1, (n - 1) * k + j, (n - 1) * k + (j + 1) % k]]
+        S[name] = dict(layer='organ', v=V, t=A(F), parent=None, own=1)
+    def womb():            # a pear, flat from front to back: cervix, isthmus, body, fundus. It bends forward over the bladder.
+        n, k = 64, 48; c = curve([[0, .0235, .8500], [0, .0190, .8620], [0, .0090, .8745], [0, -.0040, .8835], [0, -.0165, .8880], [0, -.0270, .8895]], n); u = np.linspace(0, 1, n); d = np.gradient(c, axis=0); d /= np.linalg.norm(d, axis=1)[:, None]; x = A([1., 0, 0]); y = np.cross(d, x)
+        from scipy.interpolate import PchipInterpolator as I
+        w = I([0, .06, .22, .36, .60, .80, .90, .97, 1], [.0050, .0105, .0118, .0104, .0150, .0215, .0222, .0150, .0010])(u); h = I([0, .06, .22, .36, .60, .80, .90, .97, 1], [.0045, .0098, .0110, .0094, .0118, .0128, .0112, .0068, .0008])(u); a = np.linspace(0, 2 * np.pi, k, endpoint=False)
+        R = c[:, None] + (w[:, None] * np.cos(a))[..., None] * x + (h[:, None] * np.sin(a))[..., None] * y[:, None]; rings('Uterus', R)
+    def trumpet(name, P):  # the uterine tube: narrow isthmus, wide ampulla, then an open funnel with fingers (fimbriae)
+        n, k = 70, 54; c = curve(P, n); u = np.linspace(0, 1, n); r = np.interp(u, [0, .30, .42, .62, .82, .90, .96, 1], [.0014, .0015, .0021, .0032, .0030, .0032, .0042, .0052]); d = np.gradient(c, axis=0); d /= np.linalg.norm(d, axis=1)[:, None]; e = np.cross(d[0], [0, 0, 1]); R = []; a = np.linspace(0, 2 * np.pi, k, endpoint=False); f = np.cos(9 * a)
+        for i in range(n):
+            e = e - d[i] * (e @ d[i]); e /= np.linalg.norm(e); g = np.cross(d[i], e); circle = np.cos(a)[:, None] * e + np.sin(a)[:, None] * g; m = np.clip((u[i] - .9) / .1, 0, 1); wave = .00025 * np.sin(u[i] * 60) * np.clip((u[i] - .35) * 5, 0, 1) * (1 - m); R.append(c[i] + circle * (r[i] + wave + .0009 * m * f)[:, None])
+        for q, z1, am in ((.0066, .0016, 1.), (.0072, .0030, 1.), (.0062, .0028, 1.), (.0048, .0012, .5), (.0030, -.0012, .2), (.0010, -.0030, 0)): R.append(c[-1] + circle * (q + .0019 * am * f)[:, None] + d[-1] * (z1 + .0014 * am * f)[:, None])
+        rings(name, A(R))
     def muscle(name): p = S[name]; p['m'], p['w'] = fibres(name, p['v'], p['t'], np.zeros(len(p['t']), bool))
     def shell(name, src, keep, off):       # a thin muscle that lies on another part
         q = S[src]; v, t = q['v'], q['t']; f = np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]); n = np.zeros_like(v); [np.add.at(n, t[:, i], f) for i in range(3)]; n /= np.linalg.norm(n, axis=1)[:, None] + 1e-15
@@ -42,6 +60,8 @@ def draw(S, tube, line, z, fibres, key):
     dome = lambda x, y: (lambda v: v[np.linalg.norm(v[:, :2] - [x, y], axis=1) < .012, 2].max())(S['Diaphragm']['v'])
     back = {s: line('Sympathetic trunk.' + s) for s in 'lr'}; near = lambda L, zz: L[np.abs(L[:, 2] - zz).argmin()]
     H = ['Right atrium', 'Superior vena cava']; HL = ['Left ventricle', 'Left atrium']
+    # The model has a box for the optic chiasm. We draw the X: two nerves in, two tracts out.
+    blob('Optic chiasm', 'organ', [[[g * .0058, y, z], [0, -.0172, 1.6105], .0021, .0026] for g in (1, -1) for y, z in ((-.0238, 1.6066), (-.0115, 1.6128))], h=.0003, join=.0016, squash=(1, 1, .75))
     for s, sg in (('l', 1), ('r', -1)):
         sc = S['Scalenus anterior.' + s]['v']; fr = lambda zz: (lambda m: m[m[:, 1].argmin()] + [0, -.0015, 0])(sc[np.abs(sc[:, 2] - zz) < .006])
         c4 = [sg * .021, .012, z('C4')]
@@ -74,14 +94,13 @@ def draw(S, tube, line, z, fibres, key):
         T('Ovarian vein.' + s, 'vein', ([p + [sg * .0035, 0, 0] for p in line(('Left' if s == 'l' else 'Right') + ' testicular vein') if p[2] > .955] or go) + [[sg * .059, .004, .935], [sg * .056, .012, .912], A(ov) + [sg * .002, .001, 0]], .0013, 'Left renal vein' if s == 'l' else 'Inferior vena cava abdominal part')
         # female organs of each side
         blob('Ovary.' + s, 'organ', [[[sg * .041, .015, .894], [sg * .043, .028, .899], .0055, .0055]], h=.0007)
-        T('Uterine tube.' + s, 'organ', [[sg * .017, -.007, .890], [sg * .026, -.008, .894], [sg * .038, -.003, .901], [sg * .047, .008, .906], [sg * .050, .019, .905], [sg * .047, .027, .902]], .0019, k=9); p = S['Uterine tube.' + s]; q = A([sg * .050, .019, .905]); d = np.linalg.norm(p['v'] - q, axis=1)
-        e = A([sg * .047, .027, .902]); w = np.clip(1 - np.linalg.norm(p['v'] - e, axis=1) / .020, 0, 1); ax = line_mid(p['v'], 9); p['v'] = ax + (p['v'] - ax) * (1 + 1.9 * w ** 1.5)[:, None]
+        trumpet('Uterine tube.' + s, [[sg * .0185, -.0135, .8885], [sg * .027, -.0115, .8945], [sg * .038, -.006, .9020], [sg * .0475, .004, .9070], [sg * .0530, .0155, .9070], [sg * .0530, .0250, .9040], [sg * .0505, .0305, .9015]])
         blob('Vestibular bulb.' + s, 'organ', [[[sg * .005, -.016, .797], [sg * .011, -.002, .797], .0022, .0040], [[sg * .011, -.002, .797], [sg * .011, .008, .798], .0040, .0035]], h=.0006)
         blob('Greater vestibular gland.' + s, 'organ', [[[sg * .012, .014, .799], [sg * .0122, .016, .799], .0032, .0032]], h=.0006)
         blob('Superf. transverse perineal.' + s, 'muscle', [[[sg * .040, .044, .8035], [sg * .022, .036, .8035], .0030, .0026], [[sg * .022, .036, .8035], [sg * .003, .031, .8040], .0026, .0028]], squash=(1, 1.5, .8), h=.0007); muscle('Superf. transverse perineal.' + s)
         blob('Deep transverse perineal.' + s, 'muscle', [[[sg * .034, .030, .8115], [sg * .004, .026, .8105], .0030, .0030], [[sg * .030, .020, .8115], [sg * .004, .019, .8105], .0030, .0030]], squash=(1, 2.2, .6), join=.004, h=.0006); muscle('Deep transverse perineal.' + s)
         ear(S, blob, T, s, sg)
-    blob('Uterus', 'organ', [[[0, .021, .857], [0, .017, .866], .0105, .0095], [[0, .017, .866], [0, .000, .882], .0095, .0135], [[0, .000, .882], [0, -.009, .888], .0135, .0140]], squash=(1.42, 1, 1), join=.008)
+    womb()
     blob('Vagina', 'organ', [[[0, .023, .853], [0, .018, .834], .0062, .0056], [[0, .018, .834], [0, .006, .798], .0056, .0052]], squash=(2.0, 1, 1), join=.006)
     b = S['Urinary bladder']; v = b['v'].copy(); v[:, 1] = -.040 + (v[:, 1] + .040) * .62; v[:, 2] = .822 + (v[:, 2] - .829) * .92; S['Female bladder'] = dict(layer='organ', v=v, t=b['t'].copy(), parent=None, own=1)
     T('Female urethra', 'organ', [[0, -.008, .824], [0, -.011, .812], [0, -.015, .7965]], .0024, k=10)

@@ -17,6 +17,18 @@ def section(p, o, n):       # where a flat plane cuts a part: points on the cut
     v, t = p['v'], p['t']; d = (v - o) @ n; e = np.vstack([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]); a, b = d[e[:, 0]], d[e[:, 1]]; k = (a < 0) != (b < 0); e, a, b = e[k], a[k], b[k]
     return v[e[:, 0]] + (v[e[:, 1]] - v[e[:, 0]]) * (a / (a - b))[:, None]
 
+def filled(v, t, body, bt, h=.001):
+    # The open model has the skin of the penis and scrotum as a bag with two walls. A cut needs one closed surface.
+    from scipy import ndimage as nd; from scipy.spatial import cKDTree; from skimage.measure import marching_cubes; import trimesh
+    g0 = v.min(0) - .02; sh = np.ceil((v.max(0) + .02 - g0) / h).astype(int); wall = np.zeros(sh, bool); m = trimesh.Trimesh(body, bt, process=False); near = ((body[bt] > g0).all(2).any(1)) & ((body[bt] < v.max(0) + .02).all(2).any(1))
+    np.random.seed(1)
+    for V, T, n in ((v, t, 1500000), (body, bt[near], 1500000)):
+        q = ((trimesh.Trimesh(V, T, process=False).sample(n) - g0) / h).astype(int); wall[tuple(q[((q >= 0) & (q < sh)).all(1)].T)] = True
+    L, _ = nd.label(~wall); solid = L != L[sh[0] // 2, 0, 0]; I = np.argwhere(solid); X = I * h + g0 + h / 2; N = m.vertex_normals; use = np.unique(bt[near]); _, j = cKDTree(body[use]).query(X); j = use[j]; sd = ((X - body[j]) * N[j]).sum(1)
+    out = np.zeros(sh, bool); far = cKDTree(v).query(X, distance_upper_bound=.03)[0]; out[tuple(I[(sd > .001) & (far < .03)].T)] = True; out = nd.binary_opening(out, iterations=2); L, k = nd.label(out); c = np.bincount(L.ravel()); c[0] = 0; out = np.isin(L, np.where(c > 2000)[0])
+    both = nd.binary_dilation(out, iterations=6) & solid; w, f, _, _ = marching_cubes(nd.gaussian_filter(np.pad(both, 2).astype(float), 1.1), .5); w = (w - 2) * h + g0 + h / 2; r = trimesh.Trimesh(w, f, process=False)
+    if r.volume < 0: r.invert()
+    print('genital skin: closed', r.is_watertight, 'triangles', len(f), 'volume ml', round(r.volume * 1e6)); return np.array(r.vertices), np.array(r.faces)
 def fascia(S0, put, load, clean, side, key):
     R, G = load('MuscularSystem100'); have = set(S0)
     for r in R:
@@ -33,6 +45,7 @@ def fascia(S0, put, load, clean, side, key):
     # The skin comes from MakeHuman (CC0), fitted to this skeleton. Only the male genital skin is from Z-Anatomy. The old skin had hair and seams.
     from drawn import skins
     male, female, ft = skins(); G2 = [(G[f"v{r['i']}"], G[f"t{r['i']}"]) for r in skin if r['name'].startswith('Urogenital region')]; gv = np.vstack([v for v, _ in G2]); gt = np.vstack([G2[0][1], G2[1][1] + len(G2[0][0])])
+    gv, gt = filled(gv, gt, male, ft)
     put('Skin', 'skin', np.vstack([male, gv]), np.vstack([ft, gt + len(male)])); put('Female skin', 'skin', female, ft)
     S = Names(S0, key); mk = lambda n, v, t, lay='fascia': S0.__setitem__(n, dict(layer=lay, v=A(v, float), t=A(t, int), parent=None, own=1))
 
@@ -76,7 +89,7 @@ def fascia(S0, put, load, clean, side, key):
         for i in range(mm + 1):
             for j in range(mm + 1 - i): q = np.floor((a + (b - a) * i / mm + (c - a) * j / mm - lo) / h).astype(int); g[tuple(q.T)] = True
         d = nd.distance_transform_edt(~g) * h; far = d > close; lab, _ = nd.label(far); out = lab == lab[0, 0, 0]; f = nd.gaussian_filter((nd.distance_transform_edt(~out) * h - (close - off)).astype('f4'), 1.6); V, F, _, _ = marching_cubes(f, 0); V = V * h + lo + h / 2; F = F[:, ::-1]
-        if keep is not None: F = F[keep(V[F].mean(1))]; u = np.unique(F); num = np.zeros(len(V), int); num[u] = np.arange(len(u)); V = V[u]; F = num[F]
+        if keep is not None: V, F = trim(V, F, spread(keep(V) * 1., F) - .5)
         mk(name, V, F)
     def drape(name, parts, ax, sign, us, vs, off, mask=None, fill=.02, soft=1.5):
         # A cloth that lies on some parts. ax: the direction, sign: the side it lies on. us, vs: the grid on the other two directions.
@@ -91,7 +104,8 @@ def fascia(S0, put, load, clean, side, key):
         no = np.isnan(Z)
         if no.any(): dist, ix = nd.distance_transform_edt(no, return_indices=True); Z = Z[tuple(ix)]
         Z = nd.gaussian_filter(Z, soft, mode='nearest') + sign * off; P = np.zeros((len(us), len(vs), 3)); P[..., o[0]] = A(us)[:, None]; P[..., o[1]] = A(vs)[None]; P[..., ax] = Z; V, F = grid(P, False)
-        if mask is not None: F = A(F); F = F[A([mask(V[f].mean(0)) for f in F])]; u = np.unique(F); num = np.zeros(len(V), int); num[u] = np.arange(len(u)); V = V[u]; F = num[F]
+        if mask is not None:      # a finer grid, and a soft limit, so that the edge is a smooth line and not a stair
+            Q = nd.zoom(P, (4, 4, 1), order=1, grid_mode=False); V, F = grid(Q, False); g = nd.gaussian_filter(A([mask(c) for c in V], float).reshape(Q.shape[:2]), 4, mode='nearest'); V, F = trim(V, A(F), g.ravel() - .5)
         mk(name, V, F)
     zz = lambda a, b, n: np.linspace(a, b, n); cv = lambda n: S[{'C1': 'Atlas C1', 'C2': 'Axis C2'}.get(n, 'Vertebra ' + n)]['v'].mean(0)[2]; both = lambda *n: [x + '.' + s for x in n for s in 'lr']
     up = lambda x, y, a, b, n: [[x, y, z] for z in zz(a, b, n)]
@@ -127,14 +141,43 @@ def fascia(S0, put, load, clean, side, key):
     per = ['Bulbospongiosus', 'Ischiocavernosus', 'Corpus spongiosum of penis', 'Corpora cavernosa'] + both('Superf. transverse perineal'); pv = np.vstack([S[p]['v'] for p in per if S.find(p) in S0]); drape('Colles fascia', [p for p in per if S.find(p) in S0], 2, -1, zz(-.044, .044, 34), zz(-.020, .040, 24), .0030, mask=lambda c: abs(c[0]) < ram(np.clip(c[1], -.02, .03)) + .004, soft=2)
     coat('Buck fascia', ['Corpora cavernosa', 'Corpus spongiosum of penis', 'Glans penis'] if S.find('Glans penis') in S0 else ['Corpora cavernosa', 'Corpus spongiosum of penis'], .0014, h=.0011, close=.004, keep=lambda c: c[:, 1] < -.022)
     rc = S['Rectum and anal canal']['v']; pr = S['Prostate']['v']; drape('Rectoprostatic fascia', ['Rectum and anal canal'], 1, -1, zz(-.017, .017, 16), zz(pr[:, 2].min(), pr[:, 2].max() + .022, 18), .0014)
-    sa = S['Sacrum']['v']; drape('Presacral fascia', ['Sacrum'], 1, -1, zz(-.032, .032, 24), zz(sa[:, 2].min() + .012, sa[:, 2].max() - .022, 26), .0026, soft=2.5); coat('Mesorectal fascia', ['Rectum and anal canal'], .0085, h=.002, close=.012, keep=lambda c: (c[:, 2] > pr[:, 2].min()))
+    sa = S['Sacrum']['v']; drape('Presacral fascia', ['Sacrum'], 1, -1, zz(-.032, .032, 24), zz(sa[:, 2].min() + .012, sa[:, 2].max() - .036, 26), .0026, soft=2.5); coat('Mesorectal fascia', ['Rectum and anal canal'], .0085, h=.002, close=.012, keep=lambda c: (c[:, 2] > pr[:, 2].min()))
     # ---------- the fat layer below the skin: the skin, moved in. On the abdomen it has two layers.
     v, t = male, ft; f = np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]); n = np.zeros_like(v); [np.add.at(n, t[:, i], f) for i in range(3)]; n /= np.linalg.norm(n, axis=1)[:, None] + 1e-15
     into = 1 if np.ptp((v + n * .003)[:, 0]) < np.ptp(v[:, 0]) else -1;  box = lambda c, x, y0, y1, z0, z1: (np.abs(c[:, 0]) < x) & (c[:, 1] > y0) & (c[:, 1] < y1) & (c[:, 2] > z0) & (c[:, 2] < z1)
-    def under(name, off, keep, bx=None):
-        c = v[t].mean(1); q = t[keep(c)]; u = np.unique(q); num = np.zeros(len(v), int); num[u] = np.arange(len(u)); w = nd_smooth(n, t); r = (v + w * off * into)[u]; r = r if bx is None else np.clip(r, [-bx[0], -9, bx[1]], [bx[0], 9, bx[2]]); mk(name, r, num[q], 'skin' if name != 'Scarpa fascia' else 'fascia')
-    um = S['Umbilicus']['v'].mean(0)[2] if 'Umbilicus' in S0 else 1.02
-    under('Camper fascia', .0035, lambda c: box(c, .14, -.2, -.02, .855, um + .055), (.136, .866, um + .044)); under('Scarpa fascia', .0075, lambda c: box(c, .14, -.2, -.02, .855, um + .055), (.136, .866, um + .044)); under('Superficial fascia', .0030, lambda c: (c[:, 2] < 1.62) & ~box(c, .14, -.2, -.02, .86, um + .05))
+    from trimesh.intersections import slice_faces_plane as cut
+    def under(name, off, planes):      # planes = (axis, side, place): the sheet ends there in a straight, clean line
+        w = nd_smooth(n, t); r, q = v + w * off * into, t
+        for ax, s, at in planes: N = np.zeros(3); N[ax] = s; O = np.zeros(3); O[ax] = at; r, q = cut(r, q, N, O)[:2]
+        k, num = np.unique(np.round(r, 7), axis=0, return_inverse=True); q = num.reshape(-1)[q]; q = q[(q[:, 0] != q[:, 1]) & (q[:, 1] != q[:, 2]) & (q[:, 0] != q[:, 2])]; mk(name, k, q, 'skin' if name != 'Scarpa fascia' else 'fascia')
+    um = S['Umbilicus']['v'].mean(0)[2] if 'Umbilicus' in S0 else 1.02; wall = [(0, 1, -.136), (0, -1, .136), (1, -1, -.02), (2, 1, .866), (2, -1, um + .044)]
+    under('Camper fascia', .0042, wall); under('Scarpa fascia', .0078, wall); under('Superficial fascia', .0030, [(2, -1, NECK)])
+
+def spread(g, t):            # the mean with the neighbours, a few times
+    from scipy.sparse import coo_matrix
+    N = len(g); i = np.r_[t[:, 0], t[:, 1], t[:, 2]]; j = np.r_[t[:, 1], t[:, 2], t[:, 0]]; M = coo_matrix((np.ones(len(i)), (i, j)), (N, N)).tocsr(); M = M + M.T; d = np.asarray(M.sum(1)).ravel() + 1e-9
+    for _ in range(6): g = .5 * g + .5 * (M @ g) / d
+    return g
+
+def trim(V, F, g):           # keeps the side of a sheet where g > 0, and cuts the triangles on the line
+    V = np.asarray(V, float); g = np.where(np.abs(g) < 1e-6, 1e-6, g); out = []; new = {}; P = list(V)
+    def mid(a, b):
+        k = (min(a, b), max(a, b))
+        if k not in new: w = g[a] / (g[a] - g[b]); new[k] = len(P); P.append(V[a] + (V[b] - V[a]) * w)
+        return new[k]
+    for f in np.asarray(F):
+        s = g[f] > 0
+        if s.all(): out.append(tuple(f)); continue
+        if not s.any(): continue
+        q = []
+        for i in range(3):
+            a, b = f[i], f[(i + 1) % 3]
+            if g[a] > 0: q.append(a)
+            if (g[a] > 0) != (g[b] > 0): q.append(mid(a, b))
+        out += [(q[0], q[i], q[i + 1]) for i in range(1, len(q) - 1)]
+    u, k = np.unique(np.array(out), return_inverse=True); return np.array(P)[u], k.reshape(-1, 3)
+
+NECK = 1.475      # the fat layer stops below the jaw: on the lips and lids a sheet moved in would fold
 
 def nd_smooth(n, t):
     from scipy.sparse import coo_matrix

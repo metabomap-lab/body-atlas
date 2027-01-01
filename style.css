@@ -52,22 +52,23 @@ h2{font-size:22px;line-height:1.15;margin:0;text-wrap:balance}h3{font-size:16px;
 #panel .in{padding:8px 18px 0}.lead{font-size:17px;font-weight:700;line-height:1.4}
 .way{display:flex;flex-wrap:wrap;align-items:center;gap:4px 2px;margin:6px 0;padding:0;list-style:none}.way li{display:flex;align-items:center}.way li+li::before{content:"";width:7px;height:7px;border:solid var(--soft);border-width:2px 2px 0 0;transform:rotate(45deg);margin:0 5px 0 2px}.way button{background:var(--tint);min-height:36px;padding:4px 10px;line-height:1.2;font-size:15px;text-align:left;border-radius:10px}.way .here{background:linear-gradient(105deg,var(--from),var(--to));color:#fff;font-weight:700}
 .lk{min-height:0;padding:0;border-radius:4px;color:var(--link);font-weight:700;display:inline;text-align:left;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+.nb{white-space:nowrap}
 dl{margin:10px 0;display:grid;gap:10px}dt{font-weight:700;color:var(--soft);font-size:15px}dd{margin:0}
 dl .key{background:light-dark(#fff3cf,#463b10);border-radius:12px;padding:9px 12px}dl .sick{background:light-dark(#ffe6e2,#4d1f22);border-radius:12px;padding:9px 12px}dl .key dt,dl .sick dt{color:inherit}
 .hide{display:block;position:sticky;top:-16px;z-index:1;width:calc(100% + 32px);margin:-16px -16px 10px;background:var(--sheet);border-bottom:1px solid var(--line);border-radius:0;color:var(--link);font-weight:700}
 .bar{height:6px;border-radius:3px;background:var(--tint);overflow:hidden;margin:10px 0}.bar i{display:block;height:100%;background:var(--hot)}
 .opt{display:block;width:100%;text-align:left;background:var(--tint);margin:8px 0;padding:8px 14px;line-height:1.25}.opt.yes{background:light-dark(#d3f3e2,#0d5a42);font-weight:700}.opt.no{background:light-dark(#ffdde0,#6a1f2a)}
 .keyl{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px;margin:8px 0;padding:0;list-style:none}.keyl i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
-@media(max-width:1079px){body.open #dock{visibility:hidden}}
+@media(max-width:1239px){body.open #dock{visibility:hidden}}
 @media(max-width:480px){#dock button{font-size:12px;letter-spacing:-.2px}}@media(max-width:380px){.seg button{padding:0 8px;font-size:14px}}
-@media(max-height:480px) and (max-width:1079px){#panel{left:auto;width:min(380px,52%);max-height:none;top:0;border-radius:0}#sheet,#play{right:auto;width:min(360px,50%);max-height:calc(100% - 170px)}#play{max-height:calc(100% - 90px)}}
-@media(min-width:1080px){#top{left:16px;right:auto;top:16px;width:392px}#found{left:16px;right:auto;top:78px;width:392px}
+@media(max-height:480px) and (max-width:1239px),(min-width:760px) and (max-width:1239px) and (min-aspect-ratio:6/5){body.open #top{right:calc(min(380px,52%) + 8px)}#panel{left:auto;width:min(380px,52%);max-height:none;top:0;border-radius:0}#sheet,#play{right:auto;width:min(360px,50%);max-height:calc(100% - 170px)}#play{max-height:calc(100% - 90px)}}
+@media(min-width:1240px){#top{left:16px;right:auto;top:16px;width:392px}#found{left:16px;right:auto;top:78px;width:392px}
 #dock{left:16px;right:auto;top:84px;bottom:auto;width:392px}#sheet,#play{left:16px;right:auto;top:168px;bottom:auto;width:392px;max-height:calc(100% - 184px)}#play{top:84px;max-height:calc(100% - 100px)}
 #panel{left:auto;right:16px;top:16px;bottom:16px;width:392px;max-height:none;border-radius:20px}#turn{top:auto;bottom:16px;right:16px;transition:right .3s}body.open #turn{right:424px}#t-in,#t-out{display:block;font-size:22px}#now{left:424px;right:16px;top:16px;width:max-content;max-width:460px}body.open #now{max-width:calc(100vw - 850px)}}
-@media(min-width:1080px){#turn{display:grid!important}#way{position:absolute;right:56px;bottom:0;width:118px;height:84px}}
+@media(min-width:1240px){#turn{display:grid!important}#way{position:absolute;right:56px;bottom:0;width:118px;height:84px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 .row.acts{flex-wrap:wrap}.row.acts button{flex:1 1 auto;white-space:nowrap;padding:6px 12px}
-@media(max-width:1079px){body:has(#now:not([hidden])) #way{visibility:hidden}}
+@media(max-width:1239px){body:has(#now:not([hidden])) #way{visibility:hidden}}
 
 .cutbar{margin:12px 0 4px;font-weight:700}.cutbar input{display:block;width:100%;height:44px;margin:0;accent-color:var(--hot)}body.cutting #t-flip{visibility:hidden}.chips button small,h4 small{font-weight:400;opacity:.8}
 .row.quick button[aria-pressed=true]{background:var(--hot)!important;color:var(--on);font-weight:700}

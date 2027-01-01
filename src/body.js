@@ -14,10 +14,14 @@ const Body = (() => {
     vec3 p=uLo+pos.xyz/65535.*uSize;
     if(uTurn!=0.){ vec4 j=texelFetch(uM,c,0); vec3 q=p-uPiv; float k=j.r*mix(1.,smoothstep(-.5,.5,dot(q,uOut)/max(.001,j.b*.2)),step(.5,j.g)), a=uTurn*k, s=sin(a), o=cos(a); p=uPiv+uSlide*k*abs(uTurn)+q*o+cross(uAx,q)*s+uAx*dot(uAx,q)*(1.-o); n=n*o+cross(uAx,n)*s+uAx*dot(uAx,n)*(1.-o); }
     vec4 m=viewMatrix*vec4(p,1.); float thin=uMin*uPx*-m.z*(1.+vA.g*.9); p+=n*max(0.,thin-(nor.z+1.)*.004)*step(.01,uMin);
-    m=viewMatrix*vec4(p,1.); vP=m.xyz; vW=p; vN=mat3(viewMatrix)*n; gl_Position=projectionMatrix*m; }`;
+    m=viewMatrix*vec4(p,1.); vP=m.xyz; vW=p; vN=mat3(viewMatrix)*n; gl_Position=projectionMatrix*m;
+  #ifdef SKIN
+    m.z+=.008; vec4 q=projectionMatrix*m; gl_Position.z=q.z/q.w*gl_Position.w;   // the skin is always in front of a part that touches it
+  #endif
+  }`;
   // TUBE: vessels and nerves, with flow. MUSCLE: fibres and tendons. Other: bones and organs, with dark hollows.
   const FRAG = `precision highp float; uniform sampler2D uT; uniform vec3 uC1,uC2,uStage; uniform vec4 uCut; uniform vec3 uBa,uBb; uniform float uCutOn,uDeep; uniform float uPx; uniform float uTime,uGlass,uDir,uXray,uCalm; varying vec3 vN,vP,vW; varying vec4 vA,vB,vD; varying vec2 vM; varying float vF,vId;
-  void main(){ float cut=dot(vW,uCut.xyz)-uCut.w; if(uCutOn>.5&&(cut>0.||any(lessThan(vW,uBa))||any(greaterThan(vW,uBb))||(cut<-uDeep&&(gl_FrontFacing||SHEETS)))) discard; vec3 n=normalize(vN),v=normalize(-vP); if(dot(n,v)<0.) n=-n; vec3 l=normalize(vec3(-.45,.75,.6)), c, h2; float shine, hol=1., g=vA.g, pulse=0.;
+  void main(){ float cut=dot(vW,uCut.xyz)-uCut.w; if(uCutOn>.5&&(cut>0.||any(lessThan(vW,uBa))||any(greaterThan(vW,uBb))||(cut<-uDeep&&(gl_FrontFacing||SHEETS)))) discard; vec3 n=normalize(vN),v=normalize(-vP); float dn=dot(n,v); if(dn<0.) n=gl_FrontFacing&&dn>-.6?normalize(n-v*(dn-.02)):-n; vec3 l=normalize(vec3(-.45,.75,.6)), c, h2; float shine, hol=1., g=vA.g, pulse=0.;
   #ifdef MUSCLE
     vec4 t1=texture2D(uT,vM/.036), t2=texture2D(uT,vM/.0135+.37); float ten=smoothstep(.3,.8,vF), H=t1.r*.62+t2.g*.38;
     vec3 px=dFdx(vP),py=dFdy(vP),r1=cross(py,n),r2=cross(n,px); float det=dot(px,r1); vec3 gr=sign(det)*(dFdx(H)*r1+dFdy(H)*r2); n=normalize(abs(det)*n-gr*mix(.0011,.0004,ten)+n*1e-12);
@@ -47,7 +51,7 @@ const Body = (() => {
     if(uCutOn>.5&&uGlass<.5&&uXray<.5){ float nz=abs(dot(n,mat3(viewMatrix)*uCut.xyz)), band=min(.03,uPx*-vP.z*1.5/(nz/sqrt(max(.0004,1.-nz*nz))+.2));
   #ifdef SHEET
   #ifdef SKIN
-      if(cut<-band*1.2) discard;
+      discard;   // section() draws the skin of a cut
   #endif
       if(cut>-band){ k=SHEET; } else k*=.55;
   #else
@@ -89,7 +93,7 @@ const Body = (() => {
       add(mat(1, lift), 1, 'solid');
       if (tube) add(mat(1, { transparent: true, depthWrite: false, depthFunc: THREE.GreaterDepth }, { uXray: { value: 1 } }), 9, 'xray');
       else { const n = { organ: 3, bone: 4, muscle: 5, joint: 6, bursa: 6.2, fascia: 7, skin: 8, attach: 6.4 }[layer]; add(mat(.5, { colorWrite: false }, {}), n, 'pre'); add(mat(.5, { transparent: true, depthWrite: false, depthFunc: THREE.LessEqualDepth }, { uGlass: { value: 1 } }), n + .1, 'glass') }
-      const pm = w => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: PICK, side: THREE.DoubleSide, uniforms: { ...uni, uWant: { value: w }, uMin: { value: tube ? .75 : 0 }, uDir: { value: 0 } } });
+      const pm = w => new THREE.ShaderMaterial({ defines: layer == 'skin' ? { SKIN: 1 } : {}, vertexShader: VERT, fragmentShader: PICK, side: THREE.DoubleSide, uniforms: { ...uni, uWant: { value: w }, uMin: { value: tube ? .75 : 0 }, uDir: { value: 0 } } });
       meshes[layer].p1 = pm(1); meshes[layer].p5 = pm(.5);
     }
     // some points on each part, for labels and for the camera
@@ -100,7 +104,7 @@ const Body = (() => {
   // Some points of a part, as [x, y, z], for quick measures.
   function dots(i, n) { const p = parts[i], a = data.raw.pos, S = data.meta.size / 65535, lo = data.meta.lo, at = data.at[i][0], m = Math.min(n, p[4]), r = []; for (let k = 0; k < m; k++) { const o = (at + Math.floor(k * p[4] / m)) * 4; r.push([a[o] * S + lo[0], a[o + 1] * S + lo[1], a[o + 2] * S + lo[2]]) } return r }
   function start(canvas, d) {
-    el = canvas; data = d; parts = d.meta.parts; gl = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' }); gl.setClearColor(0, 0); scene = new THREE.Scene(); scene.autoUpdate = false; cam = new THREE.PerspectiveCamera(24, 1, .05, 20); cam.up.set(0, 0, 1);
+    el = canvas; data = d; parts = d.meta.parts; gl = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, stencil: true, powerPreference: 'high-performance' }); gl.setClearColor(0, 0); scene = new THREE.Scene(); scene.autoUpdate = false; cam = new THREE.PerspectiveCamera(24, 1, .05, 20); cam.up.set(0, 0, 1);
     const n = W * Math.ceil(parts.length / W); now = new Float32Array(n * 8); goal = new Float32Array(n * 8); const mk = () => { const t = new THREE.DataTexture(new Uint8Array(n * 4), W, n / W, THREE.RGBAFormat); t.needsUpdate = true; return t }; texA = uni.uA.value = mk(); texB = uni.uB.value = mk(); uni.uM.value = mk(); const look = uni.uD.value = mk(), px = look.image.data; parts.forEach((p, i) => { const [hex, shine] = d.look(p), c = parseInt(hex.slice(1), 16); px.set([c >> 16, c >> 8 & 255, c & 255, shine * 255], i * 4) }); uni.uT.value = grain();
     pickRT = new THREE.WebGLRenderTarget(41, 41); pickBuf = new Uint8Array(41 * 41 * 4); build(); ratio = Math.min(devicePixelRatio || 1, 2); resize(); addEventListener('resize', resize); input(); requestAnimationFrame(loop);
     canvas.addEventListener('webglcontextlost', e => e.preventDefault()); canvas.addEventListener('webglcontextrestored', () => { dirty = true });
@@ -118,7 +122,30 @@ const Body = (() => {
   function pose(o) { joint = o; if (!o) { turnGoal = uni.uTurn.value = 0; dirty = true; return } uni.uPiv.value.set(...o.c); uni.uAx.value.set(...o.a).normalize(); uni.uOut.value.set(...(o.out || [0, 0, -1])).normalize(); uni.uSlide.value.set(...(o.slide || [0, 0, 0])); const a = uni.uM.value.image.data; for (let i = 0; i < parts.length; i++) { const w = o.w(i), b = Array.isArray(w); a[i * 4] = (b ? w[0] : w) * 255; a[i * 4 + 1] = b ? 255 : 0; a[i * 4 + 2] = b ? Math.min(255, w[1] / .2 * 255) : 0 } uni.uM.value.needsUpdate = true; dirty = true }
   function turnTo(deg, now) { turnGoal = deg * RAD; if (now || uni.uCalm.value) uni.uTurn.value = turnGoal; dirty = true }
   // Cuts the body with a flat plane. n: the side that goes away, d: the place of the plane. Without n the body is full again.
-  function cut(n, d, box, deep = 9) { uni.uDeep.value = deep; const on = n ? 1 : 0; if (on != uni.uCutOn.value) for (const l of TUBES) { const m = meshes[l].solid.material; m.side = on ? THREE.DoubleSide : THREE.FrontSide; m.needsUpdate = true } uni.uCutOn.value = on; if (n) uni.uCut.value.set(...n, d); uni.uBa.value.set(...(box ? box[0] : [-9, -9, -9])); uni.uBb.value.set(...(box ? box[1] : [9, 9, 9])); dirty = true }
+  // The cut edge of skin and fascia, as a line of one width, and fat in each gap inside the skin. The fat lies behind all other parts.
+  const edge = [], BOX = 'uniform vec3 uBa,uBb; varying vec3 vW;', OUT = 'if(any(lessThan(vW,uBa))||any(greaterThan(vW,uBb))) discard;', VW = z => `varying vec3 vW; void main(){ vW=position; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);${z} }`;
+  function outline(i, ax, at, big = 9) { const p = parts[i], a = data.raw.pos, S = data.meta.size / 65535, lo = data.meta.lo, [v0, t0] = data.at[i], ix = data.raw.idx, q = [], ids = [], g = (k, c) => a[(v0 + k) * 4 + c] * S + lo[c]; for (let t = t0; t < t0 + p[5] * 3; t += 3) { let s = 0, z = 0, m = []; for (let e = 0; e < 3; e++) { const A = ix[t + e], B = ix[t + (e + 1) % 3], x = g(A, ax) - at, y = g(B, ax) - at; if (x < 0 == y < 0) continue; const f = x / (x - y); const k = [0, 1, 2].map(c => c == ax ? at : g(A, c) + (g(B, c) - g(A, c)) * f); if (x < 0) s = k; else z = k; m.push(A < B ? A * 1e6 + B : B * 1e6 + A) } if (s && z) { q.push(s, z); ids.push(m) } }
+    if (big > 8) return q;   // a cut of a limb: leave out each line that is longer than the limb (the trunk)
+    const up = new Map(), root = k => { let r = k; while (up.has(r) && up.get(r) != r) r = up.get(r); up.set(k, r); return r }, B = new Map(); ids.forEach(([a, b]) => up.set(root(a), root(b)));
+    ids.forEach(([a], j) => { const r = root(a), b = B.get(r) || [[9, 9, 9], [-9, -9, -9]]; B.set(r, b); for (const P of [q[2 * j], q[2 * j + 1]]) for (let c = 0; c < 3; c++) { b[0][c] = Math.min(b[0][c], P[c]); b[1][c] = Math.max(b[1][c], P[c]) } });
+    return ids.flatMap(([a], j) => { const b = B.get(root(a)); return b[1].some((x, c) => x - b[0][c] > big) ? [] : [q[2 * j], q[2 * j + 1]] }) }
+  function section(list, ax, n, size) {
+    for (const m of edge.splice(0)) { scene.remove(m); m.geometry.dispose(); m.material.dispose() } dirty = true; if (!list) return; const [u, v] = [0, 1, 2].filter(k => k != ax), up = k => k == ax ? n[ax] * .0003 : 0;
+    const add = (pos, order, o) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ side: THREE.DoubleSide, ...o })); m.frustumCulled = false; m.renderOrder = order; scene.add(m); m.updateMatrixWorld(true); edge.push(m) };
+    for (const { q, color, w, fat } of list) { if (!q.length) continue; const pos = [], W = size * w / 2, lo = uni.uBa.value.toArray(), hi = uni.uBb.value.toArray();
+      // Turns of the line round a point: 0 = outside the skin.
+      const turns = (X, Y) => { let t = 0; for (let j = 0; j < q.length; j += 2) { const A = q[j], B = q[j + 1], a = A[v] <= Y; if (a == (B[v] <= Y)) continue; if (A[u] + (Y - A[v]) / (B[v] - A[v]) * (B[u] - A[u]) > X) t += a ? 1 : -1 } return t };
+      for (let i = 0; i < q.length; i += 2) { const A = q[i], B = q[i + 1]; let x = B[u] - A[u], y = B[v] - A[v]; const L = Math.hypot(x, y); if (L < 1e-7) continue; const X = (A[u] + B[u]) / 2, Y = (A[v] + B[v]) / 2; if (X < lo[u] - .02 || X > hi[u] + .02 || Y < lo[v] - .02 || Y > hi[v] + .02) continue; if (fat && turns(X - y / L * .0006, Y + x / L * .0006) && turns(X + y / L * .0006, Y - x / L * .0006)) continue;   // a skin line inside the body is not skin
+        x *= W / L; y *= W / L; const c = (P, e, s) => { const r = [0, 0, 0]; r[ax] = P[ax] + up(ax); r[u] = P[u] + x * e * .6 - y * s; r[v] = P[v] + y * e * .6 + x * s; return r }, a = c(A, -1, -1), b = c(A, -1, 1), d = c(B, 1, -1), e = c(B, 1, 1); pos.push(...a, ...b, ...d, ...d, ...b, ...e) }
+      add(pos, 54, { uniforms: { uBa: uni.uBa, uBb: uni.uBb, uC: { value: new THREE.Color(color) } }, vertexShader: VW(''), fragmentShader: `precision highp float; uniform vec3 uC; ${BOX} void main(){ ${OUT} gl_FragColor=vec4(uC,1.); }` });
+      if (!fat) continue; const fan = []; for (let i = 0; i < q.length; i += 2) fan.push(...q[0], ...q[i], ...q[i + 1]); const S = { stencilWrite: true, depthWrite: false };
+      // Count the turns of the line round each pixel: + for one direction, - for the other. Not 0 = inside the skin, also where two skins overlap.
+      for (const [side, op] of [[THREE.FrontSide, THREE.IncrementWrapStencilOp], [THREE.BackSide, THREE.DecrementWrapStencilOp]]) add(fan, 50, { ...S, side, colorWrite: false, depthTest: false, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: op, vertexShader: VW(''), fragmentShader: 'void main(){ gl_FragColor=vec4(0.); }' });
+      const k = (a, b) => { const r = [0, 0, 0]; r[ax] = q[0][ax]; r[u] = a; r[v] = b; return r }, wide = [...k(-3, -3), ...k(3, -3), ...k(-3, 3), ...k(-3, 3), ...k(3, -3), ...k(3, 3)]; add(wide, 51, { ...S, uniforms: { uBa: uni.uBa, uBb: uni.uBb }, stencilFunc: THREE.NotEqualStencilFunc, stencilRef: 0, vertexShader: VW('gl_Position.z=gl_Position.w*.99999;'), fragmentShader: `precision highp float; ${BOX} void main(){ ${OUT} gl_FragColor=vec4(.80,.66,.38,1.); }` });
+      // Seen straight on, nothing shows outside the skin of the cut. It comes back when you turn the view.
+      add(wide, 52, { ...S, depthTest: false, stencilFunc: THREE.EqualStencilFunc, stencilRef: 0, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uCut: uni.uCut }, vertexShader: VW(''), fragmentShader: 'precision highp float; uniform vec4 uCut; void main(){ float f=dot(uCut.xyz,vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2])); gl_FragColor=vec4(0.,0.,0.,smoothstep(.8,.94,f)); }' }) }
+  }
+  function cut(n, d, box, deep = 9) { uni.uDeep.value = deep; const on = n ? 1 : 0; if (on != uni.uCutOn.value) for (const l of TUBES) { const m = meshes[l].solid.material; m.side = on ? THREE.DoubleSide : THREE.FrontSide; m.needsUpdate = true } uni.uCutOn.value = on; if (n) uni.uCut.value.set(...n, d); else section(null); uni.uBa.value.set(...(box ? box[0] : [-9, -9, -9])); uni.uBb.value.set(...(box ? box[1] : [9, 9, 9])); dirty = true }
   // The middle of a part where the plane cuts it, inside a box. ax: 0 x, 1 y, 2 z. sheet: a point on a thin layer.
   function slice(i, ax, at, box, sheet) { const p = parts[i], a = data.raw.pos, S = data.meta.size / 65535, lo = data.meta.lo, [v0, t0] = data.at[i], ix = data.raw.idx, q = [], g = (k, c) => a[(v0 + k) * 4 + c] * S + lo[c]; for (let t = t0; t < t0 + p[5] * 3; t += 3) for (let e = 0; e < 3; e++) { const A = ix[t + e], B = ix[t + (e + 1) % 3], x = g(A, ax) - at, y = g(B, ax) - at; if (x < 0 == y < 0) continue; const f = x / (x - y), w = [0, 1, 2].map(c => g(A, c) + (g(B, c) - g(A, c)) * f); if (box && [0, 1, 2].some(c => w[c] < box[0][c] || w[c] > box[1][c])) continue; q.push(w) } if (!q.length) return null; const m = [0, 1, 2].map(c => q.reduce((s, w) => s + w[c], 0) / q.length), d = w => Math.hypot(...w.map((x, c) => x - m[c])); let r = 0; for (const w of q) r = Math.max(r, d(w)); if (sheet) return { p: V3(...q[Math.floor(q.length * .37)]), r }; const near = q.filter(w => d(w) < r * .45); return { p: V3(...(near.length > q.length * .3 && r > .02 && near.length < q.length ? near.reduce((s, w) => d(w) < d(s) ? w : s) : m)), r } }
   // The place of a point after the movement.
@@ -153,18 +180,19 @@ const Body = (() => {
     el.addEventListener('wheel', e => { e.preventDefault(); fly = null; zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * .0035)) }, { passive: false });
   }
   // Finds the part below a finger. A finger is wide, so the nearest vessel or nerve inside a small square wins.
-  function pick(x, y) {
+  let wanted = null;   // the quiz: a tap near the correct part is good, a finger is wider than a vessel
+  function pick(x, y) { let near = -1;
     aim(); cam.setViewOffset(WD, H, shift.x + x - 20, shift.y + y - 20, 41, 41); cam.updateProjectionMatrix(); let hit = -1;
     for (const key of ['p1', 'p5']) {
       const keep = []; for (const l of LAYERS) for (const [k, m] of Object.entries(meshes[l])) if (m.isMesh) { keep.push([m, m.visible, m.material]); if (k == 'solid' && key == 'p1' && m.visible) m.material = meshes[l].p1; else if (k == 'pre' && key == 'p5' && m.visible) m.material = meshes[l].p5; else m.visible = false }
       gl.setRenderTarget(pickRT); gl.clear(); gl.render(scene, cam); gl.readRenderTargetPixels(pickRT, 0, 0, 41, 41, pickBuf); gl.setRenderTarget(null); keep.forEach(([m, v, t]) => { m.visible = v; m.material = t });
-      let best = 1e9; for (let j = 0; j < 41; j++) for (let i = 0; i < 41; i++) { const o = (j * 41 + i) * 4, id = pickBuf[o] + pickBuf[o + 1] * 256 - 1; if (id < 0 || id >= parts.length) continue; const s = Math.hypot(i - 20, j - 20) + (TUBES.includes(parts[id][2]) ? parts[id][2] == 'lymph' ? -4 : 0 : 17) + (now[id * 8] > 128 ? 9 : 0); if (s < best && (TUBES.includes(parts[id][2]) || Math.hypot(i - 20, j - 20) < 4)) { best = s; hit = id } } if (hit >= 0) break
-    } dirty = true; return hit }
+      let best = 1e9; for (let j = 0; j < 41; j++) for (let i = 0; i < 41; i++) { const o = (j * 41 + i) * 4, id = pickBuf[o] + pickBuf[o + 1] * 256 - 1; if (id < 0 || id >= parts.length) continue; if (wanted && wanted(id) && Math.hypot(i - 20, j - 20) < 14) near = id; const s = Math.hypot(i - 20, j - 20) + (TUBES.includes(parts[id][2]) ? parts[id][2] == 'lymph' ? -4 : 0 : 17) + (now[id * 8] > 128 ? 9 : 0); if (s < best && (TUBES.includes(parts[id][2]) || Math.hypot(i - 20, j - 20) < 4)) { best = s; hit = id } } if (hit >= 0) break
+    } dirty = true; return near >= 0 ? near : hit }
   const project = p => { const q = p.clone().project(cam); return { x: (q.x + 1) / 2 * WD, y: (1 - q.y) / 2 * H, z: q.z } };
   // Moves the camera so that a box fills the free part of the screen.
   function look(box, face, opt = {}) {
     const yaw0 = { front: 0, back: Math.PI, left: Math.PI / 2, right: -Math.PI / 2 }[face], c = V3((box[0][0] + box[1][0]) / 2, (box[0][1] + box[1][1]) / 2, (box[0][2] + box[1][2]) / 2), s = [0, 1, 2].map(k => box[1][k] - box[0][k]); let yaw = opt.yaw !== undefined ? opt.yaw : yaw0 === undefined ? view.yaw : yaw0 + (opt.turn || 0); if (yaw0 !== undefined || opt.yaw !== undefined) yaw += Math.round((view.yaw - yaw) / 6.28318) * 6.28318;
-    const w = Math.abs(Math.cos(yaw)) * s[0] + Math.abs(Math.sin(yaw)) * s[1], fw = Math.max(120, WD - inset.l - inset.r), fh = Math.max(120, H - inset.t - inset.b), k = 2 * Math.tan(cam.fov * Math.PI / 360) / H, d = Math.max(opt.min || .42, Math.max(s[2] / fh, w / fw) / k * (opt.pad || 1.12) + Math.max(s[0], s[1]) / 2 * .5);
+    const w = Math.abs(Math.cos(yaw)) * s[0] + Math.abs(Math.sin(yaw)) * s[1], fw = Math.max(120, WD - inset.l - inset.r), fh = Math.max(120, H - inset.t - inset.b), k = 2 * Math.tan(cam.fov * Math.PI / 360) / H, tip = Math.abs(opt.pitch ?? .05), hh = Math.cos(tip) * s[2] + Math.sin(tip) * (Math.abs(Math.cos(yaw)) * s[1] + Math.abs(Math.sin(yaw)) * s[0]), d = Math.max(opt.min || .42, Math.max(hh / fh, w / fw) / k * (opt.pad || 1.12) + Math.max(s[0], s[1]) / 2 * .5);
     const b = { t: c, yaw, pitch: opt.pitch ?? .05, d }; if (opt.now || uni.uCalm.value) { Object.assign(view, b); fly = null; dirty = true; return } const far = view.t.distanceTo(c); fly = { a: { t: view.t.clone(), yaw: view.yaw, pitch: view.pitch, d: view.d }, b, k: 0, time: opt.time || Math.min(1.7, .75 + far * 1.1), hop: Math.min(.5, far * .35) } }
-  return { cut, slice, get isCut() { return !!uni.uCutOn.value }, pose, turnTo, moved, get turned() { return uni.uTurn.value / RAD }, start, unpack, spot, dots, get cam() { return cam }, set, look, project, zoom, pick, LAYERS, TUBES, COLOR, view, get spots() { return data.spots }, get size() { return { w: WD, h: H, inset, ratio } }, setInset(i) { inset = { ...inset, ...i }; place() }, stage(c) { uni.uStage.value.set(c); dirty = true }, calm(v) { uni.uCalm.value = v ? 1 : 0; dirty = true }, set onDraw(f) { onDraw = f }, set onTap(f) { onTap = f }, get busy() { return !!fly || moving || uni.uTurn.value != turnGoal }, wake() { dirty = true }, spinBy(x, y = 0) { fly = null; spin = { x, y }; dirty = true }, slide(x, y) { fly = null; pan(x, y); dirty = true }, vec: a => V3(...a), get eye() { return cam.position } };
+  return { cut, slice, section, outline, get isCut() { return !!uni.uCutOn.value }, pose, turnTo, moved, get turned() { return uni.uTurn.value / RAD }, start, unpack, spot, dots, get cam() { return cam }, set, look, project, zoom, pick, want: f => { wanted = f }, LAYERS, TUBES, COLOR, view, get spots() { return data.spots }, get size() { return { w: WD, h: H, inset, ratio } }, setInset(i) { inset = { ...inset, ...i }; place() }, stage(c) { uni.uStage.value.set(c); dirty = true }, calm(v) { uni.uCalm.value = v ? 1 : 0; dirty = true }, set onDraw(f) { onDraw = f }, set onTap(f) { onTap = f }, get busy() { return !!fly || moving || uni.uTurn.value != turnGoal }, wake() { dirty = true }, spinBy(x, y = 0) { fly = null; spin = { x, y }; dirty = true }, slide(x, y) { fly = null; pan(x, y); dirty = true }, vec: a => V3(...a), get eye() { return cam.position } };
 })();

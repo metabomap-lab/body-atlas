@@ -12,7 +12,7 @@ On a phone, open the menu of the browser and select "Add to Home screen" or "Ins
 - `src/body.js`: drawing and camera. `src/ui.js`: screens. No anatomy facts go in `src/`, except the lists of labels for each region.
 - `dist/body-atlas.html`: everything in one file.
 
-To make the 3D shapes again, clone https://github.com/LluisV/Z-Anatomy (branch PC-Version) and use Python with `bpy`, `numpy` and `scipy`, and Node with `meshoptimizer`:
+To make the 3D shapes again, clone https://github.com/LluisV/Z-Anatomy (branch PC-Version) and use Python with `bpy`, `numpy`, `scipy`, `scikit-image` and `trimesh`, and Node with `meshoptimizer`:
 
     python tools/0-read-models.py <file.fbx> <folder>/<name>     # for each of: CardioVascular41, LymphoidOrgans100, MuscularSystem100, NervousSystem100, SkeletalSystem100, VisceralSystem100, Joints100, Regions
     python tools/1-prepare.py <folder> <work> tools/muscles.json

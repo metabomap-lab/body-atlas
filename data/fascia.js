@@ -4,7 +4,7 @@ const F = 'Fascia and its spaces', B = 'Bursae and tendon sheaths', put = (type,
 // ---------- neck and head
 chapter('head', 'ANA 301');
 L({
-  'Superficial fascia': ['The layer of fat below the skin. It is over all of the body.', 'In the neck, face and scalp it also holds the thin muscles of expression, such as {Platysma}. The cutaneous nerves and the superficial veins run in it.', 'An infection here is cellulitis. It spreads easily, because nothing stops it.'],
+  'Superficial fascia': ['The layer of fat below the skin. It is over all of the body. Our drawing stops at the neck.', 'In the neck, face and scalp it also holds the thin muscles of expression, such as {Platysma}. The cutaneous nerves and the superficial veins run in it.', 'An infection here is cellulitis. It spreads easily, because nothing stops it.'],
   'Skin': ['The outer cover of the body.', 'It is thin on the eyelids and thick on the palms and soles.'],
   'Female skin': ['The outer cover of the female body.', 'It is thinner than in the male, with more fat below it on the breasts, hips and thighs.'],
   'Investing cervical fascia': ['The outer layer of the deep fascia. It goes round all of the neck like a collar.', 'Rule of two: it divides to hold two muscles ({Trapezius} and {Sternocleidomastoid}), two glands (parotid and submandibular), and two spaces (above the sternum, and above the clavicle).', 'It is strong, so pus or blood below it cannot come out. It presses on the airway instead.', 'It goes from the nuchal ligament and the cervical spines to the hyoid, and from the skull and the mandible down to the clavicle, acromion and manubrium.'],
