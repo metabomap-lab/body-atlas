@@ -27,7 +27,7 @@ h1{font-size:18px;line-height:1.1;margin:0;white-space:nowrap}
 #labels button{position:fixed;left:0;top:0;z-index:1;min-height:30px;height:30px;padding:0 10px 0 7px;border-radius:9px;border:1.5px solid var(--rim);color:color-mix(in srgb,var(--rim) 62%,#fff);background:#0a1430;box-shadow:0 1px 4px rgb(4 10 28/.35);font-size:14px;line-height:27px;white-space:nowrap;display:flex;align-items:center;gap:5px;will-change:transform}
 #labels button::before{content:"";position:absolute;inset:-7px 0}
 #labels .sign{width:16px;height:16px}#labels .big{font-weight:700;background:#f4f7ff;color:#101b36}
-#dock{position:fixed;left:10px;right:10px;bottom:10px;z-index:3;padding:5px;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px}
+#dock{position:fixed;left:10px;right:10px;bottom:10px;z-index:3;padding:5px;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}
 #dock button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:14px;line-height:1.15;padding:6px 0;min-height:54px}
 #dock svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #dock button[aria-expanded=true]{background:var(--hot);color:var(--on);font-weight:700}
@@ -59,7 +59,7 @@ dl .key{background:light-dark(#fff3cf,#463b10);border-radius:12px;padding:9px 12
 .opt{display:block;width:100%;text-align:left;background:var(--tint);margin:8px 0;padding:8px 14px;line-height:1.25}.opt.yes{background:light-dark(#d3f3e2,#0d5a42);font-weight:700}.opt.no{background:light-dark(#ffdde0,#6a1f2a)}
 .keyl{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px;margin:8px 0;padding:0;list-style:none}.keyl i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
 @media(max-width:1079px){body.open #dock{visibility:hidden}}
-@media(max-width:480px){#dock button{font-size:12.5px}}@media(max-width:380px){.seg button{padding:0 8px;font-size:14px}}
+@media(max-width:480px){#dock button{font-size:12px;letter-spacing:-.2px}}@media(max-width:380px){.seg button{padding:0 8px;font-size:14px}}
 @media(max-height:480px) and (max-width:1079px){#panel{left:auto;width:min(380px,52%);max-height:none;top:0;border-radius:0}#sheet,#play{right:auto;width:min(360px,50%);max-height:calc(100% - 170px)}#play{max-height:calc(100% - 90px)}}
 @media(min-width:1080px){#top{left:16px;right:auto;top:16px;width:392px}#found{left:16px;right:auto;top:78px;width:392px}
 #dock{left:16px;right:auto;top:84px;bottom:auto;width:392px}#sheet,#play{left:16px;right:auto;top:168px;bottom:auto;width:392px;max-height:calc(100% - 184px)}#play{top:84px;max-height:calc(100% - 100px)}
@@ -72,3 +72,5 @@ dl .key{background:light-dark(#fff3cf,#463b10);border-radius:12px;padding:9px 12
 .cutbar{margin:12px 0 4px;font-weight:700}.cutbar input{display:block;width:100%;height:44px;margin:0;accent-color:var(--hot)}body.cutting #t-flip{visibility:hidden}.chips button small,h4 small{font-weight:400;opacity:.8}
 .row.quick button[aria-pressed=true]{background:var(--hot)!important;color:var(--on);font-weight:700}
 .row.quick{flex-wrap:wrap}.row.quick button{background:var(--tint);flex:1 1 auto;white-space:nowrap;padding:6px 12px}
+.pick{border:2px solid var(--hot);border-radius:14px;margin:12px 0 4px}.chips button small{margin-left:2px}
+.seg.both{margin:10px 0}.seg.both button{flex:1}

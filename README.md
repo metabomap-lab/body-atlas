@@ -6,8 +6,8 @@ A 3D atlas of the whole body: vessels, nerves, lymph, muscles, bones, joints tha
 
 On a phone, open the menu of the browser and select "Add to Home screen" or "Install app". After the first visit it also works without a connection. `dist/body-atlas.html` has everything in one file, so you can also send that file to a person.
 
-- `data/regions/`: the notes of each region, and all the muscles. `data/organs.js`: the organs. `data/places.js`: the parts of the bones and organs. `data/spaces.js`: spaces, holes, pouches, plexuses and groups. `data/joints.js` and `data/moves.js`: the joints and their movements. `data/fascia.js`: fascia, bursae, tendon sheaths. `data/sections.js`: the cross-sections. `data/bones.js` and `data/small.js`: bones, small vessels, nerves and nodes. `data/looks.js`: colours. `index.html` names each file.
-- `tools/drawn.py`: the parts that we draw ourselves. `tools/fascia.py`: the skin, and the sheets of fascia that we draw.
+- `data/regions/`: the notes of each region, and all the muscles. `data/organs.js`: the organs. `data/places.js`: the parts of the bones and organs. `data/spaces.js`: spaces, holes, pouches, plexuses and groups. `data/groups.js`: the muscle groups and compartments. `data/joints.js` and `data/moves.js`: the joints and their movements. `data/fascia.js`: fascia, bursae, tendon sheaths. `data/sections.js`: the cross-sections. `data/bones.js` and `data/small.js`: bones, small vessels, nerves and nodes. `data/looks.js`: colours. `index.html` names each file.
+- `tools/drawn.py`: the parts that we draw ourselves. `tools/fascia.py`: the sheets of fascia that we draw. `tools/skin.npz`: the male and the female skin, already fitted to the skeleton.
 - `data/parts.json`, `data/body.bin.gz`, `data/near.json`: the 3D shapes. The tools make them.
 - `src/body.js`: drawing and camera. `src/ui.js`: screens. No anatomy facts go in `src/`, except the lists of labels for each region.
 - `dist/body-atlas.html`: everything in one file.
@@ -25,6 +25,7 @@ To make the 3D shapes again, clone https://github.com/LluisV/Z-Anatomy (branch P
 ## Sources and licences
 - 3D shapes: Z-Anatomy, CC BY-SA 4.0, made from BodyParts3D, (c) The Database Center for Life Science, CC BY-SA 2.1 Japan. Our changed shapes keep CC BY-SA 4.0.
 - Our own drawing, from the usual position: the parts in `tools/drawn.py` (female organs, inner ear, perineal muscles, some nerves and vessels), and many sheets of fascia in `tools/fascia.py`.
+- Skin, male and female: the base model of MakeHuman (https://github.com/makehumancommunity/makehuman), CC0 1.0. We closed the eyes, took the hair away and fitted it to this skeleton. The female skin is also on the male skeleton.
 - Not used, because their licences do not allow commercial use: the kidney and inner ear models in Z-Anatomy. The kidneys here are our own shape.
 - The lymph vessels, the lymph trunks and the thoracic duct are our own drawing.
 - three.js: MIT. Atkinson Hyperlegible: SIL Open Font License.

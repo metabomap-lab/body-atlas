@@ -10,20 +10,6 @@ RENAME = {'Superficial investing cervical fascia': 'Investing cervical fascia', 
  'Tendon sheath - abd. pollicis longus - ext. pollicis brevis': 'First dorsal wrist sheath', 'Tendon sheath of extensors carpi radialis': 'Second dorsal wrist sheath', 'Tendon sheath of extensor pollicis longus': 'Third dorsal wrist sheath', 'Tendon sheath of extensor digitorum and extensor indicis': 'Fourth dorsal wrist sheath', 'Tendon sheath of extensor digiti minimi manus': 'Fifth dorsal wrist sheath', 'Tendon sheath of extensor carpi ulnaris': 'Sixth dorsal wrist sheath',
  'Common flexor tendon sheath': 'Ulnar bursa', 'Tendon sheath of flexor pollicis longus': 'Radial bursa', 'Cruciform part of fibrous sheath of digit of hand': 'Fibrous sheaths of fingers', 'Synovial sheaths of digits of hand': 'Synovial sheaths of fingers', 'Common tendon sheath of fibularis muscles': 'Common fibular tendon sheath', 'Plantar tendon sheath of fibularis longus muscle': 'Plantar sheath of fibularis longus', 'Tendon sheath of tibialis posterior muscle': 'Sheath of tibialis posterior',
  'Inferior subtendinous bursa of biceps femoris muscle': 'Lower bursa of biceps femoris', 'Superior bursa of biceps femoris muscle': 'Upper bursa of biceps femoris', 'Lateral subtendinous bursa of gastrocnemius muscle': 'Lateral bursa of gastrocnemius', 'Medial subtendinous bursa of gastrocnemius muscle': 'Medial bursa of gastrocnemius', 'Intermuscular gluteal bursae': 'Gluteal bursae between muscles', 'Subtendinous calcaneal bursa': 'Retrocalcaneal bursa'}
-def outer(v, t, h=.004):
-    """The skin of the model is many closed shells side by side. Keep only the faces that the outside air touches, so that no seams show."""
-    from scipy import ndimage as nd
-    p = v[t]; m = np.ceil(np.linalg.norm(p - np.roll(p, 1, 1), axis=2).max(1) / (h * .5)).astype(int).clip(1, 60); lo = v.min(0) - 6 * h; g = np.zeros(np.ceil((v.max(0) - lo) / h).astype(int) + 8, bool); ix = lambda q: tuple(((q - lo) / h).astype(int).T)
-    for k in np.unique(m):
-        a = [(i / k, j / k) for i in range(k + 1) for j in range(k + 1 - i)]
-        for x, y in a: q = p[m == k]; g[ix(q[:, 0] * x + q[:, 1] * y + q[:, 2] * (1 - x - y))] = 1
-    lab, _ = nd.label(~nd.binary_closing(np.pad(g, 8), iterations=4)[8:-8, 8:-8, 8:-8]); air = nd.binary_dilation(lab == lab[0, 0, 0], iterations=5, mask=~g)
-    n = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]); n /= np.linalg.norm(n, axis=1)[:, None] + 1e-15; c = p.mean(1)
-    hit = lambda s: np.max([air[ix(c + n * s * d)] for d in (.006, .008, .010)], 0) > 0
-    f, b = hit(1), hit(-1); print('skin: outward', int(f.sum()), 'inward', int(b.sum()), 'both', int((f & b).sum()), 'of', len(t)); t = t[f if f.sum() > b.sum() else b]
-    u, i = np.unique(t, return_inverse=True); return v[u], i.reshape(-1, 3)
-
-
 def nm(n):
     n = RENAME.get(n, n); n = re.sub(r'^Tendon sheath of ', 'Sheath of ', n); n = re.sub(r'^Subtendinous bursa of ', 'Bursa under ', n); return re.sub(r' muscle$| brachii muscle$', '', n)
 
@@ -44,10 +30,10 @@ def fascia(S0, put, load, clean, side, key):
     for r in R:
         if r['name'] == 'Pleura': split(put, 'Pleura', G[f"v{r['i']}"], G[f"t{r['i']}"])
     R, G = load('Regions'); skin = [r for r in R if r['type'] == 'MESH' and r.get('tris', 0) > 13]
-    V = []; T = []; k = 0
-    for r in skin: v, t = G[f"v{r['i']}"], G[f"t{r['i']}"]; V.append(v); T.append(t + k); k += len(v)
-    V = np.vstack(V); T = np.vstack(T); u, inv = np.unique(np.round(V, 5), axis=0, return_inverse=True); T = inv.reshape(-1)[T]; T = T[(T[:, 0] != T[:, 1]) & (T[:, 1] != T[:, 2]) & (T[:, 0] != T[:, 2])]; _, q = np.unique(np.sort(T, 1), axis=0, return_index=True); T = T[q]
-    put('Skin', 'skin', *outer(u, T))
+    # The skin comes from MakeHuman (CC0), fitted to this skeleton. Only the male genital skin is from Z-Anatomy. The old skin had hair and seams.
+    from drawn import skins
+    male, female, ft = skins(); G2 = [(G[f"v{r['i']}"], G[f"t{r['i']}"]) for r in skin if r['name'].startswith('Urogenital region')]; gv = np.vstack([v for v, _ in G2]); gt = np.vstack([G2[0][1], G2[1][1] + len(G2[0][0])])
+    put('Skin', 'skin', np.vstack([male, gv]), np.vstack([ft, gt + len(male)])); put('Female skin', 'skin', female, ft)
     S = Names(S0, key); mk = lambda n, v, t, lay='fascia': S0.__setitem__(n, dict(layer=lay, v=A(v, float), t=A(t, int), parent=None, own=1))
 
     def grid(P, closed):      # rows of points to triangles
@@ -143,7 +129,7 @@ def fascia(S0, put, load, clean, side, key):
     rc = S['Rectum and anal canal']['v']; pr = S['Prostate']['v']; drape('Rectoprostatic fascia', ['Rectum and anal canal'], 1, -1, zz(-.017, .017, 16), zz(pr[:, 2].min(), pr[:, 2].max() + .022, 18), .0014)
     sa = S['Sacrum']['v']; drape('Presacral fascia', ['Sacrum'], 1, -1, zz(-.032, .032, 24), zz(sa[:, 2].min() + .012, sa[:, 2].max() - .022, 26), .0026, soft=2.5); coat('Mesorectal fascia', ['Rectum and anal canal'], .0085, h=.002, close=.012, keep=lambda c: (c[:, 2] > pr[:, 2].min()))
     # ---------- the fat layer below the skin: the skin, moved in. On the abdomen it has two layers.
-    sk = S0['Skin']; v, t = sk['v'], sk['t']; f = np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]); n = np.zeros_like(v); [np.add.at(n, t[:, i], f) for i in range(3)]; n /= np.linalg.norm(n, axis=1)[:, None] + 1e-15
+    v, t = male, ft; f = np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]); n = np.zeros_like(v); [np.add.at(n, t[:, i], f) for i in range(3)]; n /= np.linalg.norm(n, axis=1)[:, None] + 1e-15
     into = 1 if np.ptp((v + n * .003)[:, 0]) < np.ptp(v[:, 0]) else -1;  box = lambda c, x, y0, y1, z0, z1: (np.abs(c[:, 0]) < x) & (c[:, 1] > y0) & (c[:, 1] < y1) & (c[:, 2] > z0) & (c[:, 2] < z1)
     def under(name, off, keep, bx=None):
         c = v[t].mean(1); q = t[keep(c)]; u = np.unique(q); num = np.zeros(len(v), int); num[u] = np.arange(len(u)); w = nd_smooth(n, t); r = (v + w * off * into)[u]; r = r if bx is None else np.clip(r, [-bx[0], -9, bx[1]], [bx[0], 9, bx[2]]); mk(name, r, num[q], 'skin' if name != 'Scarpa fascia' else 'fascia')

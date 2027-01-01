@@ -6,6 +6,9 @@ from scipy import ndimage as nd
 from scipy.spatial import cKDTree
 from skimage.measure import marching_cubes
 
+def skins():      # the male and the female skin: points, points, triangles. Made from MakeHuman (CC0) and fitted to this skeleton.
+    import os; z = np.load(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'skin.npz')); g = lambda k: z['low'] + z[k].astype(float) * float(z['step']); return g('male'), g('female'), z['faces'].astype(int)
+
 class Names:      # finds a part by its clean name, for example 'Vagus nerve X.l' for 'Vagus nerve (X).l'
     def __init__(me, S, key): me.S = S; me.at = {key(n): n for n in S}; me.at.update({k[:-2]: n for k, n in list(me.at.items()) if re.match('(Left|Right) ', k) and k[-2:] in ('.l', '.r')})
     def find(me, n): return n if n in me.S else me.at.get(n, n)
@@ -87,6 +90,36 @@ def draw(S, tube, line, z, fibres, key):
     blob('External urethral sphincter', 'muscle', [[[0, .0128, .8060], [0, .0150, .8085], .0062, .0062]], h=.0006); muscle('External urethral sphincter')
     shell('Bulbospongiosus', 'Corpus spongiosum of penis', -.022, .0014)
     shell('Ischiocavernosus', 'Corpora cavernosa', -.004, .0014)
+    # the female muscles of the perineum, the vulva and the breast
+    shell('Female bulbospongiosus.l', 'Vestibular bulb.l', -1, .0014); shell('Female bulbospongiosus.r', 'Vestibular bulb.r', -1, .0014); shell('Female ischiocavernosus', 'Clitoris', -.006, .0014)
+    ring = [[.0050 * np.cos(a), -.0125 + .0050 * np.sin(a), .808] for a in np.linspace(0, 2 * np.pi, 13)]; blob('Female urethral sphincter', 'muscle', [[a, b, .0021, .0021] for a, b in zip(ring, ring[1:])], squash=(1, 1, 1.4), h=.0005); q = S['Female urethral sphincter']; q['v'][:, 2] += .808 - q['v'][:, 2].mean(); muscle('Female urethral sphincter')
+    _, fs, ft = skins(); fp = cKDTree(fs[:, [0, 2]]); chest = np.vstack([S[n + '.' + s]['v'] for s in 'lr' for n in ('Pectoralis major', 'Serratus anterior', 'External abdominal oblique', 'Rectus abdominis') if S.find(n + '.' + s) in S.S])
+    def front(v, x, zz, r):      # how far to the front a surface is, near x and z
+        m = v[(np.hypot(v[:, 0] - x, v[:, 2] - zz) < r) & (v[:, 1] < .06)]; return m[:, 1].min() if len(m) else np.nan
+    for s, sg in (('l', 1), ('r', -1)):
+        blob('Labium majus.' + s, 'organ', [[[sg * .0125, -.040, .8010], [sg * .0140, -.022, .7915], .0068, .0066], [[sg * .0140, -.022, .7915], [sg * .0125, -.004, .7865], .0066, .0058], [[sg * .0125, -.004, .7865], [sg * .0070, .014, .7860], .0058, .0040]], squash=(.85, 1, 1), h=.0007)
+        blob('Labium minus.' + s, 'organ', [[[sg * .0016, -.0375, .7985], [sg * .0042, -.027, .7925], .0016, .0021], [[sg * .0042, -.027, .7925], [sg * .0050, -.010, .7890], .0021, .0021], [[sg * .0050, -.010, .7890], [sg * .0028, .004, .7885], .0021, .0013]], squash=(.8, 1, 2.0), h=.0005)
+        side = fs[(fs[:, 0] * sg > .05) & (fs[:, 0] * sg < .14) & (fs[:, 2] > 1.17) & (fs[:, 2] < 1.36) & (fs[:, 1] < 0)]; tip = side[side[:, 1].argmin()]; print('breast', s, 'nipple at', tip.round(3))
+        # 18 lobes. Each lobe is a duct and a bunch of small lobules, between the skin and the chest wall.
+        caps = []; start = tip + [0, .0100, 0]; rng = np.random.default_rng(4)
+        for j in range(18):
+            a = 2 * np.pi * j / 18; up = np.sin(a); out = np.cos(a); R = .050 + .012 * max(0, up) * max(0, out) - .007 * max(0, -out) - .004 * max(0, -up); last = start
+            for k, f in enumerate((.30, .50, .70, .90)):
+                x, zz = tip[0] + sg * out * R * f, tip[2] + up * R * f; y0, y1 = front(fs, x, zz, .009), front(chest, x, zz, .012)
+                if not np.isfinite(y0 + y1): break
+                gap = max(y1 - y0, .009); c = np.array([x, y0 + gap * .52, zz]); caps.append([last, c, .0016, .0016]); last = c; w = min(R * f * np.pi / 18 * 1.05, gap * .36, .0085)
+                if k == 0: continue
+                for _ in range(1 + k): o = rng.normal(size=3); o /= np.linalg.norm(o); q = c + o * w * .75 * [1, .8, 1]; caps.append([q, q + 1e-5, max(w * .72, .0024), max(w * .72, .0024)])
+        blob('Mammary gland.' + s, 'organ', caps, h=.0011, join=.0012)
+        # nipple and areola: a piece of the skin, a little in front of it
+        d = np.linalg.norm(fs - tip, axis=1); dome = np.clip(1 - (d / .0055) ** 2, 0, 1); f = np.cross(fs[ft[:, 1]] - fs[ft[:, 0]], fs[ft[:, 2]] - fs[ft[:, 0]]); n = np.zeros_like(fs); [np.add.at(n, ft[:, i], f) for i in range(3)]; n /= np.linalg.norm(n, axis=1)[:, None] + 1e-15; g = np.linspace(0, 1, 9); th = np.linspace(0, 2 * np.pi, 28, endpoint=False); near = np.where(d < .035)[0]; nt = n[near][d[near] < .012].mean(0); nt /= np.linalg.norm(nt); e1 = np.cross(nt, [0, 0, 1]); e1 /= np.linalg.norm(e1); e2 = np.cross(nt, e1)
+        from scipy.interpolate import RBFInterpolator; loc = (fs[near] - tip) @ np.stack([e1, e2, nt], 1); rb = RBFInterpolator(loc[:, :2], loc[:, 2], smoothing=1e-7); V = []; F = []
+        for i, rr in enumerate(g):
+            q = np.stack([np.cos(th), np.sin(th)], 1) * rr * .0165; hh = rb(q) + .0008 * (rr < .99) + .0052 * (1 / (1 + np.exp((rr * .0165 - .0048) / .0006))); V.append(tip + q[:, :1] * e1 + q[:, 1:] * e2 + hh[:, None] * nt)
+        V = np.vstack(V); K = len(th)
+        for i in range(len(g) - 1):
+            for j in range(K): a, b, c, e = i * K + j, i * K + (j + 1) % K, (i + 1) * K + j, (i + 1) * K + (j + 1) % K; F += [[a, c, b], [b, c, e]]
+        S['Nipple and areola.' + s] = dict(layer='organ', v=V, t=np.array(F), parent=None, own=1)
 
 def line_mid(v, k):    # the middle of each ring of a tube with k sides
     n = (len(v) - 2) // k; c = v[:n * k].reshape(n, k, 3).mean(1); return np.vstack([np.repeat(c, k, 0), c[:1], c[-1:]])
